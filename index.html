@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bản đồ điểm xả thải - Xí nghiệp Thủy lợi Thanh Trì</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<style>
+  :root {
+    --bg: #0f1720;
+    --panel: #17212b;
+    --panel-2: #1e2a36;
+    --text: #e8edf2;
+    --muted: #93a3b3;
+    --accent: #3fa9f5;
+    --sinh-hoat: #f5a623;
+    --cong-nghiep: #e0432a;
+    --rac: #9b59d0;
+    --border: #2a3947;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    padding: 14px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    z-index: 20;
+  }
+  header h1 {
+    font-size: 15px;
+    margin: 0;
+    font-weight: 600;
+  }
+  header .sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .legend {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    display: inline-block;
+    border: 2px solid rgba(255,255,255,0.6);
+  }
+  .dot.sinh-hoat { background: var(--sinh-hoat); }
+  .dot.cong-nghiep { background: var(--cong-nghiep); }
+  .dot.rac { background: var(--rac); border-radius: 4px; }
+  .filters {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .filters select, .filters input {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    outline: none;
+  }
+  .filters input { width: 190px; }
+  main { flex: 1; position: relative; }
+  #map { position: absolute; inset: 0; }
+  .count-badge {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    background: rgba(23,33,43,0.92);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    color: var(--text);
+    z-index: 500;
+    backdrop-filter: blur(4px);
+  }
+  .count-badge b { color: var(--accent); }
+  .locate-btn {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    background: var(--accent);
+    color: #06202f;
+    border: none;
+    padding: 12px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    z-index: 500;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .locate-btn:active { transform: scale(0.97); }
+  .locate-btn.tracking { background: #2ecc71; }
+  .popup .directions-btn {
+    display: inline-block;
+    margin-top: 10px;
+    background: var(--accent);
+    color: #06202f;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 12.5px;
+    padding: 7px 12px;
+    border-radius: 8px;
+  }
+  .popup .distance-tag {
+    display: inline-block;
+    font-size: 11.5px;
+    color: var(--accent);
+    margin-left: 8px;
+    font-weight: 600;
+  }
+  @media (max-width: 640px) {
+    header { padding: 10px 12px; }
+    header h1 { font-size: 13.5px; }
+    header .sub { font-size: 11px; }
+    .legend { gap: 10px; }
+    .legend-item { font-size: 11px; }
+    .filters { width: 100%; }
+    .filters select { flex: 1; }
+    .filters input { flex: 2; width: auto; }
+    .count-badge { font-size: 11.5px; padding: 6px 10px; bottom: 12px; left: 12px; }
+    .locate-btn { bottom: 12px; right: 12px; padding: 11px 14px; font-size: 12.5px; }
+  }
+  .leaflet-popup-content-wrapper {
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .leaflet-popup-tip { background: var(--panel); }
+  .popup h3 {
+    margin: 0 0 6px 0;
+    font-size: 14px;
+    color: #fff;
+  }
+  .popup .badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  .popup .badge.sinh-hoat { background: rgba(245,166,35,0.18); color: var(--sinh-hoat); }
+  .popup .badge.cong-nghiep { background: rgba(224,67,42,0.18); color: var(--cong-nghiep); }
+  .popup .badge.rac { background: rgba(155,89,208,0.18); color: var(--rac); }
+  .popup table { font-size: 12.5px; border-collapse: collapse; width: 100%; }
+  .popup table td { padding: 3px 0; vertical-align: top; }
+  .popup table td.k { color: var(--muted); width: 92px; white-space: nowrap; padding-right: 8px; }
+  .popup .warn { color: #ff7a68; font-weight: 600; margin-top: 6px; display:block; }
+  .leaflet-popup-close-button { color: var(--muted) !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Điểm xả thải & điểm đổ rác – Xí nghiệp Thủy lợi Thanh Trì</h1>
+    <div class="sub">53 điểm xả thải + 12 điểm đổ rác có tọa độ. Nhấp vào từng điểm để xem chi tiết.</div>
+  </div>
+  <div class="legend">
+    <div class="legend-item"><span class="dot sinh-hoat"></span> Nước thải sinh hoạt</div>
+    <div class="legend-item"><span class="dot cong-nghiep"></span> Nước thải công nghiệp</div>
+    <div class="legend-item"><span class="dot rac"></span> Điểm đổ rác</div>
+  </div>
+  <div class="filters">
+    <select id="filterType">
+      <option value="all">Tất cả loại</option>
+      <option value="Sinh hoạt">Xả thải - Sinh hoạt</option>
+      <option value="Công nghiệp">Xả thải - Công nghiệp</option>
+      <option value="Rac">Điểm đổ rác</option>
+    </select>
+    <input id="searchBox" type="text" placeholder="Tìm theo tên / xã / tuyến kênh..." />
+  </div>
+</header>
+
+<main>
+  <div id="map"></div>
+  <div class="count-badge">Đang hiển thị <b id="countNum">65</b> / 65 điểm</div>
+  <button class="locate-btn" id="locateBtn">📍 Vị trí của tôi</button>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const DATA = [{"id": 1, "ten": "Cụm dân cư Tam Hiệp", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng -  Om)", "vi_tri": "K0+160 Bờ hữu", "lat": 20.9486059, "lon": 105.8432923, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "1x1", "luu_luong": 4, "ghi_chu": "", "xa2": "Tam Hiệp"}, {"id": 2, "ten": "Cụm dân cư TT Văn Điển + Tam Hiệp", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng - Om)", "vi_tri": "K0+490,Bờ hữu ", "lat": 20.945816, "lon": 105.8435632, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "1x1", "luu_luong": 4.2, "ghi_chu": "", "xa2": "Thị trấn Văn Điển"}, {"id": 3, "ten": "Cụm dân cư TT Văn Điển", "xa": "Thanh Trì", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng - Om)", "vi_tri": "K0+560,\nBờ hữu ", "lat": 20.9453636, "lon": 105.8434023, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "1x2", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Thị trấn Văn Điển"}, {"id": 4, "ten": "Cụm dân cư Tam Hiệp", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng - Om)", "vi_tri": "K0+530,Bờ hữu", "lat": 20.9440597, "lon": 105.842897, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "D 0,6", "luu_luong": 3, "ghi_chu": "", "xa2": "Tam Hiệp"}, {"id": 5, "ten": "Cụm dân cư thuộc thị trấn văn điển", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng -  Om)", "vi_tri": "K0+800,Bờ hữu ", "lat": 20.9432903, "lon": 105.8424064, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "D 0,6", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Thị trấn Văn Điển"}, {"id": 6, "ten": "Cụm dân cư thuộc thị trấn văn điển", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng -  Om)", "vi_tri": "K0+810,Bờ tả ", "lat": 20.9431466, "lon": 105.8424907, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "D 0,6", "luu_luong": 2.5, "ghi_chu": "", "xa2": "Thị trấn Văn Điển"}, {"id": 7, "ten": "Thôn Quỳnh Đô", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch ( Ngân Hàng - Om)", "vi_tri": "K0+810,Bờ hữu", "lat": 20.9431842, "lon": 105.8423593, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "D 0,6", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 8, "ten": "Thôn Quỳnh Đô", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng -  Om)", "vi_tri": "K0+900, Bờ hữu", "lat": 20.9422567, "lon": 105.8416639, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0,6x0,6", "luu_luong": 3, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 9, "ten": "Thôn Quỳnh Đô", "xa": "Thanh Trì", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng - Om)", "vi_tri": "K0+900, Bờ tả", "lat": 20.943144, "lon": 105.8425061, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0,6x0,7", "luu_luong": 4, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 10, "ten": "Thôn Quỳnh Đô", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng - Om)", "vi_tri": "K0+930, Bờ hữu", "lat": 20.9431795, "lon": 105.8424089, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0,6x0,6", "luu_luong": 2.8, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 11, "ten": "Thôn Quỳnh Đô", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng - Om)", "vi_tri": "K1+083, Bờ hữu", "lat": 20.941469, "lon": 105.8411506, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0,6x0,6", "luu_luong": 4, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 12, "ten": "Cụm dân cư Chợ Vĩnh Quỳnh", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K1+560, Bờ hữu", "lat": 20.9376178, "lon": 105.8398417, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, mùi hôi.", "tan_suat": "Không liên tục", "kich_thuoc": "1x1", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 13, "ten": "Cụm dân cư tự quản Vĩnh Quỳnh", "xa": "Thanh Trì", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K1+560, Bờ tả", "lat": 20.9376678, "lon": 105.839789, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, mùi hôi.", "tan_suat": "Không liên tục", "kich_thuoc": "1x1", "luu_luong": 4.5, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 14, "ten": "Viện KH nông nghiệp", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K1+600, Bờ hữu", "lat": 20.9372516, "lon": 105.8396368, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, .", "tan_suat": "Không liên tục", "kich_thuoc": "1,0x1,2", "luu_luong": 3, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 15, "ten": "Thôn Quỳnh Đô", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K2+00, Bờ hữu", "lat": 20.9332853, "lon": 105.8368248, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "D0,6", "luu_luong": 2.8, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 16, "ten": "Thôn Quỳnh Đô", "xa": "Thanh Trì", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K2+00, Bờ tả", "lat": 20.9333307, "lon": 105.8367216, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "D0,6", "luu_luong": 2.9, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 17, "ten": "Thôn Ích Vịnh", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K2+300, Bờ hữu", "lat": 20.9309427, "lon": 105.8358167, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 4, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 18, "ten": "Thôn Ích Vịnh", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K2+400, Bờ hữu", "lat": 20.9305566, "lon": 105.8357976, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 4.5, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 19, "ten": "Thôn Lạc Thị", "xa": "Ngọc Hồi", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K2+700, Bờ hữu", "lat": 20.9288856, "lon": 105.8356749, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": " D 1,0", "luu_luong": 4.5, "ghi_chu": "", "xa2": "Ngọc Hồi"}, {"id": 20, "ten": "Doanh trại quân đội ", "xa": "Ngọc Hồi", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K3+200, Bờ hữu", "lat": 20.9257029, "lon": 105.8400891, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 3, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 21, "ten": "Thôn Tự Khoát", "xa": "Thanh Trì", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K4+400, Bờ tả", "lat": 20.924521, "lon": 105.851141, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "1,4x1,4", "luu_luong": 4.7, "ghi_chu": "", "xa2": "Ngũ Hiệp"}, {"id": 22, "ten": "Thôn Tự Khoát", "xa": "Thanh Trì", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K4+700, Bờ tả", "lat": 20.923458, "lon": 105.85432, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 4, "ghi_chu": "", "xa2": "Ngũ Hiệp"}, {"id": 23, "ten": "Thôn Tự Khoát", "xa": "Thanh Trì", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K4+800,Bờ tả ", "lat": 20.922977, "lon": 105.855727, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 4.2, "ghi_chu": "", "xa2": "Ngũ Hiệp"}, {"id": 24, "ten": "Cụm dân cư cầu 130", "xa": "Ngọc Hồi", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K5+000,Bờ hữu", "lat": 20.924518, "lon": 105.853075, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "D 0,6", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Ngọc Hồi"}, {"id": 25, "ten": "Thôn Tự Khoát", "xa": "Thanh Trì", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K5+200,Bờ tả ", "lat": 20.922853, "lon": 105.857797, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.5x0.3", "luu_luong": 3, "ghi_chu": "", "xa2": "Ngũ Hiệp"}, {"id": 26, "ten": "Thôn Tự Khoát", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K5+500, Bờ tả", "lat": 20.922483, "lon": 105.85937, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 2.8, "ghi_chu": "", "xa2": "Ngũ Hiệp"}, {"id": 27, "ten": "Thôn Tự Khoát", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K5+800, Bờ tả", "lat": 20.922098, "lon": 105.860143, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 4, "ghi_chu": "", "xa2": "Ngũ Hiệp"}, {"id": 28, "ten": "Thôn Nội Am", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K5+550, Bờ hữu", "lat": 20.922089, "lon": 105.860071, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Liên Ninh"}, {"id": 29, "ten": "Thôn Nội Am", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K6+200, Bờ hữu", "lat": 20.917709, "lon": 105.865948, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 3, "ghi_chu": "", "xa2": "Liên Ninh"}, {"id": 30, "ten": "Thôn Thọ Am", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K6+500, Bờ hữu", "lat": 20.9168625, "lon": 105.8661719, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 4, "ghi_chu": "", "xa2": "Liên Ninh"}, {"id": 31, "ten": "Thôn Thọ Am", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K7+00, Bờ hữu", "lat": 20.914922, "lon": 105.867378, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "1.0x1.2", "luu_luong": 4.2, "ghi_chu": "", "xa2": "Liên Ninh"}, {"id": 32, "ten": "Thôn Thọ Am", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K7+200, Bờ hữu", "lat": 20.9131125, "lon": 105.8677976, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Liên Ninh"}, {"id": 33, "ten": "Thôn Thọ Am", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K7+250, Bờ hữu", "lat": 20.911631, "lon": 105.86815, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 3, "ghi_chu": "", "xa2": "Liên Ninh"}, {"id": 34, "ten": "Thôn Thọ Am", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K7+300, Bờ hữu", "lat": 20.9107875, "lon": 105.8681719, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 2.8, "ghi_chu": "", "xa2": "Liên Ninh"}, {"id": 35, "ten": "Xóm mới làng Tranh", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K0+100, Bờ hữu", "lat": 20.9199875, "lon": 105.867734, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 4, "ghi_chu": "", "xa2": "Duyên Hà"}, {"id": 36, "ten": "Xóm mới làng Tranh", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K0+400, Bờ hữu", "lat": 20.9191375, "lon": 105.8695781, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Duyên Hà"}, {"id": 37, "ten": "Xóm mới làng Tranh", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K0+700, Bờ hữu", "lat": 20.9206875, "lon": 105.8669531, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 3, "ghi_chu": "", "xa2": "Duyên Hà"}, {"id": 38, "ten": "Xóm Chùa", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch  (Ngân Hàng -  Om)", "vi_tri": "K0+200, Bờ tả", "lat": 20.9172625, "lon": 105.8683281, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.6x0.8", "luu_luong": 4, "ghi_chu": "", "xa2": "Đông Mỹ"}, {"id": 39, "ten": "Thôn Vĩnh Ninh", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Kênh Vĩnh Quỳnh-tả Thanh Oai", "vi_tri": "K1+50, Bờ tả", "lat": 20.9360523, "lon": 105.829082, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.7x1", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 40, "ten": "Thôn Vĩnh Ninh", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Kênh Vĩnh Quỳnh-tả Thanh Oai", "vi_tri": "K1+235, Bờ tả", "lat": 20.935549, "lon": 105.827943, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.7x1", "luu_luong": 3, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 41, "ten": "Thôn Vĩnh Ninh", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Kênh Vĩnh Quỳnh-tả Thanh Oai", "vi_tri": "K1+235, Bờ hữu", "lat": 20.935549, "lon": 105.827943, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.7x1", "luu_luong": 4, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 42, "ten": "Thôn Vĩnh Ninh", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Kênh Vĩnh Quỳnh-tả Thanh Oai", "vi_tri": "K1+389, Bờ tả", "lat": 20.934933, "lon": 105.826574, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.7x1", "luu_luong": 4.2, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 43, "ten": "Thôn Vĩnh Ninh", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Kênh Vĩnh Quỳnh-tả Thanh Oai", "vi_tri": "K1+389, Bờ hữu", "lat": 20.934933, "lon": 105.826575, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "0.7x1", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 44, "ten": "Xóm Chùa Mỹ Ả", "xa": "Nam Phù", "kenh": "Kênh", "tuyen": " Mỹ Ả", "vi_tri": "K0+793, Bờ hữu", "lat": 20.918808, "lon": 105.885517, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "D 0,6", "luu_luong": 3, "ghi_chu": "", "xa2": "Đông Mỹ"}, {"id": 45, "ten": "Thoát nước ngõ Thôn Siêu Quần ", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Kênh tiêu Siêu Quần", "vi_tri": "K3+506\nBờ hữu", "lat": 20.916678, "lon": 105.802827, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "D 0,4", "luu_luong": 3.5, "ghi_chu": "", "xa2": "Tả Thanh Oai"}, {"id": 46, "ten": "Thoát nước ngõ Thôn Siêu Quần ", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Kênh tiêu Siêu Quần", "vi_tri": "K3+617\nBờ hữu", "lat": 20.915761, "lon": 105.802961, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "D 0,5", "luu_luong": 3, "ghi_chu": "", "xa2": "Tả Thanh Oai"}, {"id": 47, "ten": "Thoát nước ngõ Thôn Phú Diễn", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Kênh Hữu Hòa", "vi_tri": "K1+543\nBờ hữu", "lat": 20.938036, "lon": 105.801802, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "1x1", "luu_luong": 4, "ghi_chu": "", "xa2": "Hữu Hòa"}, {"id": 48, "ten": "Thoát nước ngõ Thôn Phú Diễn", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Kênh Hữu Hòa", "vi_tri": "K1+602\nBờ hữu", "lat": 20.937927, "lon": 105.802241, "loai_nuoc_thai": "Sinh hoạt", "mo_ta": "Màu nhạt, lẫn chất tẩy rửa.", "tan_suat": "Không liên tục", "kich_thuoc": "1x1,6", "luu_luong": 4.5, "ghi_chu": "", "xa2": "Hữu Hòa"}, {"id": 49, "ten": "Nhà máy Pin Văn Điển", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng -  Om)", "vi_tri": "K0+530, Bờ hữu", "lat": 20.9448259, "lon": 105.8432963, "loai_nuoc_thai": "Công nghiệp", "mo_ta": "Màu nhạt, không mùi.", "tan_suat": "Không liên tục", "kich_thuoc": "D 1,0", "luu_luong": 4.5, "ghi_chu": "", "xa2": "Tam Hiệp"}, {"id": 50, "ten": "Nhà máy 19/3", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng -  Om)", "vi_tri": "K1+300, Bờ hữu", "lat": 20.9404143, "lon": 105.8409434, "loai_nuoc_thai": "Công nghiệp", "mo_ta": "Màu nhạt, không mùi.", "tan_suat": "Không liên tục", "kich_thuoc": "0.8x1.0", "luu_luong": 4, "ghi_chu": "", "xa2": "Vĩnh Quỳnh"}, {"id": 51, "ten": "Nhà máy X130", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Tuyến  Tô Lịch (Ngân Hàng -  Om)", "vi_tri": "K5+160, Bờ hữu", "lat": 20.922731, "lon": 105.857528, "loai_nuoc_thai": "Công nghiệp", "mo_ta": "Màu nhạt, không mùi.", "tan_suat": "Không liên tục", "kich_thuoc": " D 1,0", "luu_luong": 4.7, "ghi_chu": "", "xa2": "Ngọc Hồi"}, {"id": 52, "ten": "KCN Ngọc Hồi", "xa": "Ngọc Hồi", "kenh": "Kênh", "tuyen": "Kênh tiêu Liên Ninh", "vi_tri": "K0+00, Bờ hữu", "lat": 20.911984, "lon": 105.845132, "loai_nuoc_thai": "Công nghiệp", "mo_ta": "Màu nhạt, không mùi.", "tan_suat": "Không liên tục", "kich_thuoc": "0.8x1.0", "luu_luong": 7, "ghi_chu": "Quá phép", "xa2": "Ngọc Hồi"}, {"id": 53, "ten": "Công ty Tân Trang", "xa": "Đại Thanh", "kenh": "Kênh", "tuyen": "Kênh Lách Gara", "vi_tri": "K0+100, Bờ hữu", "lat": 20.94672, "lon": 105.8177027, "loai_nuoc_thai": "Công nghiệp", "mo_ta": "Màu nhạt, không mùi.", "tan_suat": "Không liên tục", "kich_thuoc": " D 0,35", "luu_luong": 10, "ghi_chu": "Quá phép", "xa2": "Tam Hiệp"}];
+
+const RAC_DATA = [{"id": 3, "ten": "Không xác định ", "xa": "Đại Thanh", "song_kenh": "sông Tô Lịch", "bo": "Hữu", "vi_tri": "K0+170", "rong": 5, "dai": 5, "dien_tich": 25, "mo_ta": "Nhiều hộ dân tập kết rác thải sinh hoạt, rác thải rắn.", "dia_chi": "X. Tam Hiệp - H.Thanh Trì ", "lat": 20.948677, "lon": 105.843467}, {"id": 4, "ten": "Không xác định ", "xa": "Đại Thanh", "song_kenh": "sông Tô Lịch", "bo": "Tả", "vi_tri": "K0+800", "rong": 4, "dai": 4, "dien_tich": 16, "mo_ta": "Nhiều hộ dân tập kết rác thải sinh hoạt, rác thải rắn.", "dia_chi": "Thị Trấn Văn Điển - H.Thanh Trì ", "lat": 20.94058, "lon": 105.841108}, {"id": 5, "ten": "Không xác định ", "xa": "Thanh Trì", "song_kenh": "sông Tô Lịch", "bo": "Tả", "vi_tri": "K3+170", "rong": 5, "dai": 10, "dien_tich": 50, "mo_ta": "Nhiều hộ dân tập kết rác thải sinh hoạt, rác thải rắn.", "dia_chi": "X.Ngọc Hồi - H.Thanh Trì ", "lat": 20.929786, "lon": 105.835904}, {"id": 6, "ten": "Không xác định ", "xa": "Thanh Trì", "song_kenh": "sông Tô Lịch", "bo": "Tả", "vi_tri": "K4+700", "rong": 7, "dai": 7, "dien_tich": 49, "mo_ta": "Nhiều hộ dân tập kết rác thải sinh hoạt, rác thải rắn, cành cây, gỗ, ván gỗ.", "dia_chi": "X.Ngũ Hiệp - H.Thanh Trì ", "lat": 20.923284, "lon": 105.845215}, {"id": 8, "ten": "Không xác định ", "xa": "Đại Thanh", "song_kenh": "sông Hòa Bình", "bo": "Tả", "vi_tri": "K0+260", "rong": 2.5, "dai": 2.5, "dien_tich": 6.25, "mo_ta": "Thường xuyên để rác thải sinh hoạt, chất thải rắn trên bờ kênh, lòng kênh.", "dia_chi": "X.Tam Hiệp - H.Thanh Trì ", "lat": 20.954566, "lon": 105.821473}, {"id": 9, "ten": "Không xác định ", "xa": "Đại Thanh", "song_kenh": "sông Hòa Bình", "bo": "Hữu", "vi_tri": "K0+700", "rong": 4.5, "dai": 4.5, "dien_tich": 20.25, "mo_ta": "Thường xuyên để rác thải sinh hoạt, chất thải rắn trên bờ kênh, lòng kênh.", "dia_chi": "X.Tam Hiệp - H.Thanh Trì ", "lat": 20.954566, "lon": 105.821473}, {"id": 10, "ten": "Không xác định ", "xa": "Đại Thanh", "song_kenh": "sông Hòa Bình", "bo": "Tả", "vi_tri": "K1+220", "rong": 5.5, "dai": 5.5, "dien_tich": 30.25, "mo_ta": "Thường xuyên để rác thải sinh hoạt, chất thải rắn trên bờ kênh, lòng kênh.", "dia_chi": "X.Tam Hiệp - H.Thanh Trì ", "lat": 20.948071, "lon": 105.817798}, {"id": 11, "ten": "Điểm tập kết rác Xí nghiệp môi trường huyện Thanh Trì", "xa": "Đại Thanh", "song_kenh": "sông Hòa Bình", "bo": "Tả", "vi_tri": "K2+300", "rong": 5, "dai": 10, "dien_tich": 50, "mo_ta": "Thường xuyên để rác thải sinh hoạt, chất thải rắn trên bờ kênh, lòng kênh.", "dia_chi": "X.Tả Thanh Oai - H.Thanh Trì ", "lat": 20.937673, "lon": 105.813835}, {"id": 12, "ten": "Không xác định ", "xa": "Đại Thanh", "song_kenh": "sông Hòa Bình", "bo": "Hữu", "vi_tri": "K3+050", "rong": 5, "dai": 10, "dien_tich": 50, "mo_ta": "Thường xuyên để rác thải sinh hoạt, chất thải rắn trên bờ kênh, lòng kênh.", "dia_chi": "X.Tả Thanh Oai - H.Thanh Trì ", "lat": 20.931133, "lon": 105.812616}, {"id": 13, "ten": "Không xác định ", "xa": "Đại Thanh", "song_kenh": "sông Hòa Bình", "bo": "Hữu", "vi_tri": "K4+155", "rong": 4, "dai": 4, "dien_tich": 16, "mo_ta": "Thường xuyên để rác thải sinh hoạt, chất thải rắn trên bờ kênh, lòng kênh.", "dia_chi": "X.Tả Thanh Oai - H.Thanh Trì ", "lat": 20.921219, "lon": 105.812563}, {"id": 14, "ten": "Không xác định ", "xa": "Đại Thanh", "song_kenh": "sông Hòa Bình", "bo": "Hữu", "vi_tri": "K4+440", "rong": 3, "dai": 3, "dien_tich": 9, "mo_ta": "Thường xuyên để rác thải sinh hoạt, chất thải rắn trên bờ kênh, lòng kênh.", "dia_chi": "X.Tả Thanh Oai - H.Thanh Trì ", "lat": 20.918692, "lon": 105.81235}, {"id": 15, "ten": "Hộ gia đình ông Hướng", "xa": "Đại Thanh", "song_kenh": "sông Hòa Bình", "bo": "Hữu", "vi_tri": "K5+580", "rong": 5, "dai": 10, "dien_tich": 50, "mo_ta": "Thường xuyên để phế thải sau chế biến gỗ trên bờ kênh.", "dia_chi": "X.Tả Thanh Oai - H.Thanh Trì ", "lat": 20.9105, "lon": 105.806173}];
+const map = L.map('map', { zoomControl: true }).setView([20.928, 105.845], 13);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors',
+  maxZoom: 19
+}).addTo(map);
+
+function colorFor(type) {
+  if (type === 'Công nghiệp') return '#e0432a';
+  if (type === 'Rac') return '#9b59d0';
+  return '#f5a623';
+}
+
+function makeIcon(type) {
+  const c = colorFor(type);
+  if (type === 'Rac') {
+    return L.divIcon({
+      className: '',
+      html: `<div style="width:14px;height:14px;background:${c};border:2px solid rgba(255,255,255,0.85);box-shadow:0 0 0 2px rgba(0,0,0,0.25);transform:rotate(45deg);"></div>`,
+      iconSize: [14, 14],
+      iconAnchor: [7, 7],
+      popupAnchor: [0, -8]
+    });
+  }
+  return L.divIcon({
+    className: '',
+    html: `<div style="width:16px;height:16px;border-radius:50%;background:${c};border:2px solid rgba(255,255,255,0.85);box-shadow:0 0 0 2px rgba(0,0,0,0.25);"></div>`,
+    iconSize: [16, 16],
+    iconAnchor: [8, 8],
+    popupAnchor: [0, -8]
+  });
+}
+
+function popupHtml(d) {
+  const badgeClass = d.loai_nuoc_thai === 'Công nghiệp' ? 'cong-nghiep' : 'sinh-hoat';
+  return `
+    <div class="popup" data-lat="${d.lat}" data-lon="${d.lon}">
+      <span class="badge ${badgeClass}">${d.loai_nuoc_thai}</span><span class="distance-tag"></span>
+      <h3>${d.id}. ${d.ten}</h3>
+      <table>
+        <tr><td class="k">Xã/Phường</td><td>${d.xa2 || d.xa}</td></tr>
+        <tr><td class="k">Tuyến kênh</td><td>${d.tuyen}</td></tr>
+        <tr><td class="k">Vị trí</td><td>${d.vi_tri.replace(/\n/g,' ')}</td></tr>
+        <tr><td class="k">Mô tả</td><td>${d.mo_ta}</td></tr>
+        <tr><td class="k">Tần suất</td><td>${d.tan_suat}</td></tr>
+        <tr><td class="k">Kích thước cống</td><td>${d.kich_thuoc}</td></tr>
+        <tr><td class="k">Lưu lượng</td><td>${d.luu_luong} l/s</td></tr>
+        <tr><td class="k">Tọa độ</td><td>${d.lat.toFixed(6)}, ${d.lon.toFixed(6)}</td></tr>
+      </table>
+      ${d.ghi_chu ? `<span class="warn">⚠ ${d.ghi_chu}</span>` : ''}
+      <a class="directions-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}&travelmode=driving">🧭 Chỉ đường đến đây</a>
+    </div>
+  `;
+}
+
+function popupHtmlRac(d) {
+  return `
+    <div class="popup" data-lat="${d.lat}" data-lon="${d.lon}">
+      <span class="badge rac">Điểm đổ rác</span><span class="distance-tag"></span>
+      <h3>${d.id}. ${d.ten}</h3>
+      <table>
+        <tr><td class="k">Địa chỉ</td><td>${(d.dia_chi || '').trim()}</td></tr>
+        <tr><td class="k">Sông/kênh</td><td>${d.song_kenh} (bờ ${d.bo})</td></tr>
+        <tr><td class="k">Vị trí</td><td>${d.vi_tri}</td></tr>
+        <tr><td class="k">Kích thước</td><td>${d.rong} x ${d.dai} m (~${d.dien_tich} m²)</td></tr>
+        <tr><td class="k">Mô tả</td><td>${d.mo_ta}</td></tr>
+        <tr><td class="k">Tọa độ</td><td>${d.lat.toFixed(6)}, ${d.lon.toFixed(6)}</td></tr>
+      </table>
+      <a class="directions-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}&travelmode=driving">🧭 Chỉ đường đến đây</a>
+    </div>
+  `;
+}
+
+let markers = [];
+DATA.forEach(d => {
+  const m = L.marker([d.lat, d.lon], { icon: makeIcon(d.loai_nuoc_thai) });
+  m.bindPopup(popupHtml(d), { maxWidth: 320 });
+  m._data = d;
+  m._filterType = d.loai_nuoc_thai;
+  m.addTo(map);
+  markers.push(m);
+});
+
+RAC_DATA.forEach(d => {
+  const m = L.marker([d.lat, d.lon], { icon: makeIcon('Rac') });
+  m.bindPopup(popupHtmlRac(d), { maxWidth: 320 });
+  m._data = d;
+  m._filterType = 'Rac';
+  m.addTo(map);
+  markers.push(m);
+});
+
+const typeSelect = document.getElementById('filterType');
+const searchBox = document.getElementById('searchBox');
+const countNum = document.getElementById('countNum');
+
+function applyFilter() {
+  const type = typeSelect.value;
+  const q = searchBox.value.trim().toLowerCase();
+  let shown = 0;
+  markers.forEach(m => {
+    const d = m._data;
+    const matchType = (type === 'all') || (m._filterType === type);
+    const haystack = m._filterType === 'Rac'
+      ? (d.ten + ' ' + d.xa + ' ' + d.dia_chi + ' ' + d.song_kenh).toLowerCase()
+      : (d.ten + ' ' + d.xa2 + ' ' + d.xa + ' ' + d.tuyen).toLowerCase();
+    const matchQuery = q === '' || haystack.includes(q);
+    if (matchType && matchQuery) {
+      if (!map.hasLayer(m)) m.addTo(map);
+      shown++;
+    } else {
+      if (map.hasLayer(m)) map.removeLayer(m);
+    }
+  });
+  countNum.textContent = shown;
+}
+
+typeSelect.addEventListener('change', applyFilter);
+searchBox.addEventListener('input', applyFilter);
+
+// ---- Geolocation: "Vị trí của tôi" ----
+let userLatLng = null;
+let userMarker = null;
+let userAccuracyCircle = null;
+let watchId = null;
+const locateBtn = document.getElementById('locateBtn');
+
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const toRad = x => x * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function formatDistance(m) {
+  if (m < 1000) return Math.round(m) + ' m';
+  return (m / 1000).toFixed(2) + ' km';
+}
+
+const userIcon = L.divIcon({
+  className: '',
+  html: `<div style="width:18px;height:18px;border-radius:50%;background:#3fa9f5;border:3px solid #fff;box-shadow:0 0 0 4px rgba(63,169,245,0.35);"></div>`,
+  iconSize: [18, 18],
+  iconAnchor: [9, 9]
+});
+
+function updateUserPosition(lat, lon, accuracy) {
+  userLatLng = { lat, lon };
+  if (!userMarker) {
+    userMarker = L.marker([lat, lon], { icon: userIcon, zIndexOffset: 1000 }).addTo(map);
+    userMarker.bindPopup('📍 Bạn đang ở đây');
+  } else {
+    userMarker.setLatLng([lat, lon]);
+  }
+  if (!userAccuracyCircle) {
+    userAccuracyCircle = L.circle([lat, lon], { radius: accuracy || 30, color: '#3fa9f5', weight: 1, fillOpacity: 0.08 }).addTo(map);
+  } else {
+    userAccuracyCircle.setLatLng([lat, lon]);
+    userAccuracyCircle.setRadius(accuracy || 30);
+  }
+  updateAllDistanceTags();
+}
+
+function updateAllDistanceTags() {
+  if (!userLatLng) return;
+  markers.forEach(m => {
+    const d = m._data;
+    const dist = haversineMeters(userLatLng.lat, userLatLng.lon, d.lat, d.lon);
+    m._distance = dist;
+  });
+  // if a popup is currently open, refresh its distance tag
+  document.querySelectorAll('.popup').forEach(el => {
+    const lat = parseFloat(el.dataset.lat);
+    const lon = parseFloat(el.dataset.lon);
+    const dist = haversineMeters(userLatLng.lat, userLatLng.lon, lat, lon);
+    const tag = el.querySelector('.distance-tag');
+    if (tag) tag.textContent = '· cách bạn ' + formatDistance(dist);
+  });
+}
+
+map.on('popupopen', updateAllDistanceTags);
+
+locateBtn.addEventListener('click', () => {
+  if (!navigator.geolocation) {
+    alert('Trình duyệt của bạn không hỗ trợ định vị.');
+    return;
+  }
+  if (watchId !== null) {
+    // toggle off
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    locateBtn.classList.remove('tracking');
+    locateBtn.textContent = '📍 Vị trí của tôi';
+    return;
+  }
+  locateBtn.textContent = '⏳ Đang định vị...';
+  watchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      const { latitude, longitude, accuracy } = pos.coords;
+      updateUserPosition(latitude, longitude, accuracy);
+      locateBtn.classList.add('tracking');
+      locateBtn.textContent = '✅ Đang theo dõi vị trí';
+      map.setView([latitude, longitude], Math.max(map.getZoom(), 15));
+    },
+    (err) => {
+      alert('Không thể lấy vị trí: ' + err.message);
+      locateBtn.textContent = '📍 Vị trí của tôi';
+      watchId = null;
+    },
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+  );
+});
+
+</script>
+
+</body>
+</html>
